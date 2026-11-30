@@ -1,6 +1,7 @@
 add_triton_library(CommonIRTransforms
   InferLayout.cpp
   LaneVectorize.cpp
+  LowerStructs.cpp
 
   DEPENDS
   CommonIRTransformsPassIncGen
@@ -8,6 +9,7 @@ add_triton_library(CommonIRTransforms
   LINK_LIBS PUBLIC
   MLIRIR
   MLIRPass
+  MLIRArithDialect
   CommonIRIR
   MLIRTransformUtils
   MLIRTransforms
