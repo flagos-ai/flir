@@ -7,7 +7,8 @@
 
 namespace mlir::triton::tile {
 
-// Caller-supplied rules; a null encoding stops propagation through an operation.
+// Caller-supplied rules; a null encoding stops propagation through an
+// operation.
 struct LayoutHintCallbacks {
   llvm::function_ref<Attribute(OpOperand &, Attribute)> inferSrcEncoding;
   llvm::function_ref<Attribute(OpOperand &, Attribute)> inferDstEncoding;
@@ -22,7 +23,7 @@ struct LayoutHintCallbacks {
 // Infer tensor encodings without making them explicit constraints; set_layout
 // ops remain as anchors. The caller must validate target layouts beforehand.
 LogicalResult propagateLayoutHints(ModuleOp module,
-                                  const LayoutHintCallbacks &callbacks);
+                                   const LayoutHintCallbacks &callbacks);
 
 } // namespace mlir::triton::tile
 

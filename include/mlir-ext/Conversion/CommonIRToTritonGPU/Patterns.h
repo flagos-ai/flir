@@ -12,8 +12,8 @@ namespace triton::tile {
 // conversion to eliminate all tile.set_layout ops. Layout propagation is
 // performed separately by the caller before applying the conversion patterns.
 void populateSetLayoutToTritonGPUPatterns(TypeConverter &typeConverter,
-                                        RewritePatternSet &patterns,
-                                        ConversionTarget &target);
+                                          RewritePatternSet &patterns,
+                                          ConversionTarget &target);
 
 } // namespace triton::tile
 } // namespace mlir
