@@ -204,6 +204,11 @@ bool opIsIndirectCalc(Operation *op);
 LogicalResult runUseAnalysis(triton::FuncOp &funcOp,
                              const UseAnalysisHooks *hooks = nullptr);
 
+/// Install process-wide default hooks used by `runUseAnalysis` when no explicit
+/// hook set is passed. The hooks must outlive every analysis run; passing
+/// nullptr restores the hardware-independent default behaviour.
+void setUseAnalysisHooks(const UseAnalysisHooks *hooks);
+
 } // namespace TTOpConverters
 
 #endif // TRITON_SHARED_TritonToLinalgGeneric_USE_ANALYSIS_H

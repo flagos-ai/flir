@@ -42,6 +42,10 @@ using namespace dataflow;
 
 namespace TTOpConverters {
 
+namespace {
+const UseAnalysisHooks *defaultUseAnalysisHooks = nullptr;
+} // namespace
+
 std::string stringifyUseType(UseType useTy) {
   std::string ret;
   if (useTy == UseType::MetaUse) {
@@ -431,8 +435,14 @@ void UseAnalysis::visitOperation(Operation *op, ArrayRef<UseInfo *> operands,
 #endif
 }
 
+void setUseAnalysisHooks(const UseAnalysisHooks *hooks) {
+  defaultUseAnalysisHooks = hooks;
+}
+
 LogicalResult runUseAnalysis(triton::FuncOp &funcOp,
                              const UseAnalysisHooks *hooks) {
+  if (!hooks)
+    hooks = defaultUseAnalysisHooks;
   MLIRContext *context = funcOp.getContext();
   SymbolTableCollection symbolTable;
 
