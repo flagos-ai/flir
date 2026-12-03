@@ -250,7 +250,7 @@ public:
       }
     }
 
-    auto reduceWithIndexParams = getReduceWithIndexParams(op);
+    auto reduceWithIndexParams = GenericUtils::getReduceWithIndexParams(op);
     auto valuesAccBaseVal =
         rewriter.create<arith::ConstantOp>(loc, valueType, valueAttr);
     int indicesInitValue =
@@ -300,7 +300,8 @@ public:
     // but ignoring it will lead to compiling failure
     if (llvm::succeeded(reduceWithIndexParams) &&
         reduceWithIndexParams->tieBreakType != TieBreakType::None) {
-      addReduceWithIndexAttr(*reduceWithIndexParams, rewriter, linalgOp);
+      GenericUtils::addReduceWithIndexAttr(*reduceWithIndexParams, rewriter,
+                                           linalgOp);
     }
 
     if (isScalarReduce) {
