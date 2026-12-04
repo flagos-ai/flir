@@ -16,8 +16,6 @@
 #define TRITON_DIALECT_TILE_IR_DIALECT_H
 
 #include "mlir/Dialect/LLVMIR/LLVMDialect.h"
-#include "mlir/IR/BuiltinAttributes.h"
-#include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/Dialect.h"
 #include "mlir/IR/OpDefinition.h"
 
@@ -36,15 +34,6 @@
 #define GET_OP_CLASSES
 #include "mlir-ext/Dialect/CommonIR/IR/CommonIROps.h.inc"
 
-#include <optional>
-#include <utility>
-
-namespace mlir::triton::tile {
-
-// Returns the (size, align) in bytes of a custom aggregate field type, or
-// std::nullopt if the type is not a supported struct/array field type.
-std::optional<std::pair<int64_t, int64_t>> getTypeSizeAlign(Type type);
-
-} // namespace mlir::triton::tile
+namespace mlir::triton::tile {} // namespace mlir::triton::tile
 
 #endif // TRITON_DIALECT_TILE_IR_DIALECT_H

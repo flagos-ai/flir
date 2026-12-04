@@ -2,7 +2,6 @@ add_triton_library(CommonIRIR
   CommonIRAttrs.cpp
   CommonIRDialect.cpp
   CommonIROps.cpp
-  CommonIRTypes.cpp
 
   DEPENDS
   CommonIRTableGen

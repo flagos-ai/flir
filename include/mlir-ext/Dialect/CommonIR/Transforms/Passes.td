@@ -13,27 +13,6 @@ def CommonIRInferLayout : Pass<"tile-infer-layout", "mlir::ModuleOp"> {
   let constructor = "mlir::triton::tile::createCommonIRInferLayoutPass()";
 }
 
-def TileLowerStructs : Pass<"tile-lower-structs", "mlir::ModuleOp"> {
-  let summary = "Lower custom struct/array types to byte-offset pointer arithmetic";
-
-  let description = [{
-    Rewrites `tile.struct_gep` / `tile.array_gep` into byte-offset address
-    arithmetic (`tt.ptr_to_int` + `arith.addi`/`arith.muli` + `tt.int_to_ptr`)
-    and rewrites pointer types whose pointee is a `!tile.struct`/`!tile.array`
-    into opaque byte pointers, so that no custom aggregate type reaches a
-    backend.
-
-    Custom aggregates are accepted in global memory only: the field address is
-    an absolute one, so a pointer in any other address space is rejected with a
-    diagnostic instead of being silently lowered to a global access.
-  }];
-
-  let dependentDialects = [
-    "mlir::arith::ArithDialect",
-    "mlir::triton::TritonDialect"
-  ];
-}
-
 def TritonLaneVectorize : Pass<"triton-lane-vectorize", "mlir::ModuleOp"> {
   let summary = "Recognize lane-parallel tensor update patterns";
   let description = [{

@@ -145,64 +145,6 @@ def CommonIR_GmOffsetOp : CommonIR_Op<"gm_offset", [Pure, SameVariadicOperandSiz
 }
 
 // ---------------------------------------------------------------------------
-// tile.struct_gep — Compute the address of a named struct field
-// ---------------------------------------------------------------------------
-def CommonIR_StructGepOp : CommonIR_Op<"struct_gep", [Pure]> {
-  let summary = "Compute the address of a named field of a struct pointer";
-
-  let description = [{
-    Computes the address of a named field through a pointer to a C-layout
-    `!tile.struct`. The result points at the field type, in the same address
-    space as the base pointer.
-
-    Example:
-    ```mlir
-    %p = tile.struct_gep %view, "shape"
-           : !tt.ptr<!tile.struct<...>> -> !tt.ptr<!tile.array<i64, 4>>
-    ```
-  }];
-
-  let arguments = (ins TT_PtrLike:$ptr, StrAttr:$field);
-
-  let results = (outs TT_PtrLike:$result);
-
-  let assemblyFormat =
-      "$ptr `,` $field attr-dict `:` type($ptr) `->` type($result)";
-
-  let hasVerifier = 1;
-}
-
-// ---------------------------------------------------------------------------
-// tile.array_gep — Compute the address of an array element
-// ---------------------------------------------------------------------------
-def CommonIR_ArrayGepOp : CommonIR_Op<"array_gep", [Pure]> {
-  let summary = "Compute the address of an element of an array pointer";
-
-  let description = [{
-    Computes the address of element `index` through a pointer to a fixed-size
-    `!tile.array`. The result points at the element type, in the same address
-    space as the base pointer.
-
-    Example:
-    ```mlir
-    %e = tile.array_gep %arr, %i
-           : !tt.ptr<!tile.array<i64, 4>>, i32 -> !tt.ptr<i64>
-    ```
-  }];
-
-  let arguments = (ins TT_PtrLike:$ptr, TT_Int:$index);
-
-  let results = (outs TT_PtrLike:$result);
-
-  let assemblyFormat = [{
-    $ptr `,` $index attr-dict `:` type($ptr) `,` type($index)
-    `->` type($result)
-  }];
-
-  let hasVerifier = 1;
-}
-
-// ---------------------------------------------------------------------------
 // tile.copy — Copy data between memory regions with layout conversion
 // ---------------------------------------------------------------------------
 def CommonIR_CopyOp : CommonIR_Op<"copy", [MemoryEffects<[MemRead, MemWrite]>]> {
