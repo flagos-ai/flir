@@ -134,11 +134,11 @@ propagateFunctionLayoutHints(FuncOp func, const LayoutHintCallbacks &callbacks) 
           return failure();
         continue;
       }
-      if (auto dot = dyn_cast<triton::DotOpInterface>(op)) {
+      if (isa<triton::DotOpInterface>(op)) {
         // Only C and D share a layout; A/B have independent requirements.
-        if (use.getOperandNumber() == 2 &&
-            failed(updateLayoutHint({dot.getD()}, info, func, valueToEncoding,
-                                     worklist, callbacks)))
+        if (use.getOperandNumber() == 2 && op->getNumResults() == 1 &&
+            failed(updateLayoutHint({op->getResult(0)}, info, func,
+                                    valueToEncoding, worklist, callbacks)))
           return failure();
         continue;
       }
