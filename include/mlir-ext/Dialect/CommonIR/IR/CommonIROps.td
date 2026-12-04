@@ -596,12 +596,9 @@ def CommonIR_PipeBarrierOp : CommonIR_Op<"pipe_barrier", []> {
 }
 
 //===----------------------------------------------------------------------===//
-// Tensor Layout and Tile Operations
+// Tensor Layout
 //===----------------------------------------------------------------------===//
 
-// ---------------------------------------------------------------------------
-// tile.set_layout — require a layout for a tensor value
-// ---------------------------------------------------------------------------
 def CommonIR_SetLayoutOp
     : CommonIR_Op<"set_layout", [Pure, SameOperandsAndResultShape,
                                 SameOperandsAndResultElementType]> {

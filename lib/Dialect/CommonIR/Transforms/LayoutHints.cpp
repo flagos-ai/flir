@@ -148,7 +148,7 @@ propagateFunctionLayoutHints(FuncOp func, const LayoutHintCallbacks &callbacks) 
       if (isa<triton::GatherOp>(op) && use.getOperandNumber() != 1)
         continue;
 
-      Attribute dstEncoding = callbacks.inferDstEncoding(use, info.encoding);
+      Attribute dstEncoding = callbacks.inferDstEncoding(op, info.encoding);
       if (!dstEncoding)
         continue;
       LayoutHintInfo dstInfo{dstEncoding};
@@ -172,22 +172,23 @@ propagateFunctionLayoutHints(FuncOp func, const LayoutHintCallbacks &callbacks) 
                                      worklist, callbacks)))
           return failure();
       } else if (auto gather = dyn_cast<triton::GatherOp>(definingOp)) {
-        if (Attribute encoding = callbacks.inferSrcEncoding(
-                gather.getIndicesMutable(), info.encoding))
+        if (Attribute encoding =
+                callbacks.inferSrcEncoding(definingOp, info.encoding))
           if (failed(updateLayoutHint({gather.getIndices()}, {encoding, true},
                                       func, valueToEncoding, worklist,
                                       callbacks)))
             return failure();
       } else if (!isa<tile::SetLayoutOp>(definingOp)) {
-        for (OpOperand &operand : definingOp->getOpOperands()) {
-          if (!isa<RankedTensorType>(operand.get().getType()))
-            continue;
-          if (Attribute src =
-                  callbacks.inferSrcEncoding(operand, info.encoding))
-            if (failed(updateLayoutHint({operand.get()}, {src, true}, func,
-                                        valueToEncoding, worklist, callbacks)))
-              return failure();
-        }
+        SmallVector<Value> tensorInputs;
+        for (Value input : definingOp->getOperands())
+          if (isa<RankedTensorType>(input.getType()))
+            tensorInputs.push_back(input);
+        if (tensorInputs.empty())
+          continue;
+        if (Attribute src = callbacks.inferSrcEncoding(definingOp, info.encoding))
+          if (failed(updateLayoutHint(tensorInputs, {src, true}, func,
+                                      valueToEncoding, worklist, callbacks)))
+            return failure();
       }
     } else if (auto blockArg = dyn_cast<BlockArgument>(value)) {
       Operation *parentOp = blockArg.getOwner()->getParentOp();

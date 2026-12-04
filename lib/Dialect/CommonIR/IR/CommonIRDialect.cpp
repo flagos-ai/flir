@@ -32,8 +32,7 @@ namespace {
 struct CommonIRInlinerInterface : public DialectInlinerInterface {
   using DialectInlinerInterface::DialectInlinerInterface;
 
-  // Buffer operations retain their order and SSA identity when the caller
-  // inlines them. Call legality (including noinline) belongs to its dialect.
+  // The call dialect enforces call-site restrictions such as noinline.
   bool isLegalToInline(Operation *, Region *, bool,
                        IRMapping &) const final {
     return true;
