@@ -1,4 +1,4 @@
-#include "mlir-ext/Dialect/CommonIR/Transforms/LayoutHints.h"
+#include "mlir-ext/Dialect/CommonIR/Transforms/LayoutHintPropagation.h"
 
 #include "mlir-ext/Dialect/CommonIR/IR/CommonIRDialect.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"

@@ -1,4 +1,4 @@
-if(TARGET TritonGPUIR)
+if(TARGET TritonGPUIR AND TARGET CommonIRTableGen)
   add_subdirectory(CommonIRToTritonGPU)
 endif()
 
