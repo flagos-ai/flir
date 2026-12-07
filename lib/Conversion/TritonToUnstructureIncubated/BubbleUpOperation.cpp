@@ -131,6 +131,9 @@ BubbleUpExtract<ExtractOpTy>::matchAndRewrite(ExtractOpTy op,
   } else if (auto cmpIOp = dyn_cast<arith::CmpIOp>(parentOp)) {
     bubbleUpOperation(op, cmpIOp, loc, rewriter);
   } else if (auto selectOp = dyn_cast<arith::SelectOp>(parentOp)) {
+    auto selectType = cast<ShapedType>(tensorValue.getType());
+    if (!isa<triton::PointerType>(selectType.getElementType()))
+      return failure();
     bubbleUpOperation(op, selectOp, loc, rewriter);
   } else if (auto truncFOp = dyn_cast<arith::TruncFOp>(parentOp)) {
     bubbleUpOperation(op, truncFOp, loc, rewriter);
