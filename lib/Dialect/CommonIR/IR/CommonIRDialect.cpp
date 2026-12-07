@@ -19,6 +19,7 @@
 #include "mlir/IR/DialectImplementation.h"
 #include "mlir/IR/MLIRContext.h"
 #include "mlir/IR/Operation.h"
+#include "mlir/Transforms/InliningUtils.h"
 
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/TypeSwitch.h"
@@ -27,7 +28,20 @@
 using namespace mlir;
 using namespace mlir::triton::tile;
 
+namespace {
+struct CommonIRInlinerInterface : public DialectInlinerInterface {
+  using DialectInlinerInterface::DialectInlinerInterface;
+
+  // The call dialect enforces call-site restrictions such as noinline.
+  bool isLegalToInline(Operation *, Region *, bool,
+                       IRMapping &) const final {
+    return true;
+  }
+};
+} // namespace
+
 void CommonIRDialect::initialize() {
+  addInterfaces<CommonIRInlinerInterface>();
   addOperations<
 #define GET_OP_LIST
 #include "mlir-ext/Dialect/CommonIR/IR/CommonIROps.cpp.inc"
