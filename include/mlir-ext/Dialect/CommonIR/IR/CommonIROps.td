@@ -328,9 +328,9 @@ def CommonIR_CubeLaunchOp : CommonIR_Op<"cube_launch", [MemoryEffects<[MemRead, 
     Index:$lda,
     Index:$ldb,
     Index:$ldc,
+    I1:$init,
     OptionalAttr<UnitAttr>:$transpose_a,
     OptionalAttr<UnitAttr>:$transpose_b,
-    OptionalAttr<UnitAttr>:$init,
     OptionalAttr<UnitAttr>:$skip_fixpipe,
     OptionalAttr<StrAttr>:$mma,
     OptionalAttr<StrAttr>:$comment
@@ -341,10 +341,11 @@ def CommonIR_CubeLaunchOp : CommonIR_Op<"cube_launch", [MemoryEffects<[MemRead, 
     `stage_a` `(` $stage_a `)` `stage_b` `(` $stage_b `)` `dst` `(` $dst `)`
     `offsets` `(` $a_offset `,` $b_offset `,` $c_offset `)`
     `lds` `(` $lda `,` $ldb `,` $ldc `)`
+    `init` `(` $init `)`
     attr-dict `:` `(` type($a) `,` type($b) `,` type($acc) `,`
     type($stage_a) `,` type($stage_b) `,` type($dst) `,`
     type($a_offset) `,` type($b_offset) `,` type($c_offset) `,`
-    type($lda) `,` type($ldb) `,` type($ldc) `)`
+    type($lda) `,` type($ldb) `,` type($ldc) `,` type($init) `)`
   }];
 }
 
