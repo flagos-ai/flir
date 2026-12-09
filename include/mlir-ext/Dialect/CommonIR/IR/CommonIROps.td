@@ -46,6 +46,25 @@ class CommonIR_Op<string mnemonic, list<Trait> traits = []> :
 }
 
 //===----------------------------------------------------------------------===//
+// Logical vector tiles are represented by builtin ranked tensors.
+def CommonIR_SimdScopeOp : CommonIR_Op<"simd_scope", [SingleBlock, RecursiveMemoryEffects]> {
+  let regions = (region SizedRegion<1>:$body);
+  let assemblyFormat = "attr-dict-with-keyword $body";
+}
+def CommonIR_SimdYieldOp : CommonIR_Op<"simd_yield", [Terminator, HasParent<"SimdScopeOp">]> {
+  let hasVerifier = 0;
+  let assemblyFormat = "attr-dict";
+}
+def CommonIR_VLoadOp : CommonIR_Op<"vload", []> {
+  let arguments = (ins Arg<CommonIR_BufType, "source", [MemRead]>:$src);
+  let results = (outs AnyRankedTensor:$result);
+  let assemblyFormat = "$src attr-dict `:` type($src) `->` type($result)";
+}
+def CommonIR_VStoreOp : CommonIR_Op<"vstore", []> {
+  let arguments = (ins Arg<CommonIR_BufType, "destination", [MemWrite]>:$dst, AnyRankedTensor:$value);
+  let assemblyFormat = "$dst `,` $value attr-dict `:` type($dst) `,` type($value)";
+}
+
 // Memory Operations
 //===----------------------------------------------------------------------===//
 
