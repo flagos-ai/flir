@@ -39,7 +39,7 @@ def TV_MakeTensorViewOp : TensorView_Op<"make_tensor_view",
     fails later with a live `memref` / `tt.ptr` materialization.
   }];
   let arguments = (ins
-    TT_Ptr:$source,
+    TV_PtrType:$source,
     Variadic<Index>:$sizes,
     Variadic<Index>:$strides);
   let results = (outs TV_TensorViewType:$result);

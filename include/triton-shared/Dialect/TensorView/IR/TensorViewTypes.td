@@ -21,6 +21,20 @@ class TensorView_Type<string name, string typeMnemonic, list<Trait> traits = []>
 }
 
 //===----------------------------------------------------------------------===//
+//===----------------------------------------------------------------------===//
+// tv.ptr : global pointer, replaces !tt.ptr as function inputs.
+//===----------------------------------------------------------------------===//
+def TV_PtrType : TensorView_Type<"Ptr", "ptr"> {
+  let summary = "TensorView global pointer type (`!tv.ptr<T>`).";
+  let parameters = (ins "Type":$pointeeType);
+  let assemblyFormat = "`<` $pointeeType `>`";
+  let builders = [
+    TypeBuilderWithInferredContext<(ins "Type":$pointeeType), [{
+      return $_get(pointeeType.getContext(), pointeeType);
+    }]>,
+  ];
+}
+
 // tv.tensor_view : structured GM view.  The optional encoding attribute selects
 // the view kind (null = base, or one of partition/strided/gather_scatter).
 //

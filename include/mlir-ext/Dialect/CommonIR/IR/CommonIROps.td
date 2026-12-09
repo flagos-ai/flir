@@ -34,7 +34,7 @@ include "mlir-ext/Dialect/CommonIR/IR/CommonIRTypes.td"
 // tensor_view. A scalar `index` selects a contiguous tile coordinate; a
 // rank-1 integer tensor supplies the per-lane coordinates of a gather_scatter
 // view sparse dimension.
-def CommonIR_ViewIndex : AnyTypeOf<[Index, RankedTensorOf<[Index, I32, I64]>]>;
+def CommonIR_ViewIndex : AnyTypeOf<[Index, I32, I64, RankedTensorOf<[Index, I32, I64]>]>;
 
 //===----------------------------------------------------------------------===//
 // Op Base
@@ -315,7 +315,7 @@ def CommonIR_CubeLaunchOp : CommonIR_Op<"cube_launch", [MemoryEffects<[MemRead, 
     AnyType:$acc,
     AnyType:$stage_a,
     AnyType:$stage_b,
-    TT_Ptr:$dst,
+    AnyType:$dst,
     OptionalAttr<UnitAttr>:$transpose_a,
     OptionalAttr<UnitAttr>:$transpose_b,
     OptionalAttr<UnitAttr>:$init,
