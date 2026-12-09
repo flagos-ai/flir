@@ -80,6 +80,8 @@ namespace triton {
 namespace tv {
 
 Type getPtrPointeeType(Type type) {
+  if (auto ptr = dyn_cast<tv::PtrType>(type))
+    return ptr.getPointeeType();
   if (auto ptr = dyn_cast<triton::PointerType>(type))
     return ptr.getPointeeType();
   return Type();
@@ -87,6 +89,7 @@ Type getPtrPointeeType(Type type) {
 
 FailureOr<Value> createTensorViewBase(OpBuilder &b, Location loc, Value basePtr,
                                       ValueRange shape, ValueRange strides) {
+  basePtr = convertToTensorViewPtr(basePtr);
   if (basePtr.getDefiningOp<triton::AddPtrOp>()) {
     emitError(loc)
         << "TensorView base pointer must not be computed with pointer "
@@ -134,6 +137,38 @@ Value createGatherScatterView(OpBuilder &b, Location loc, Value baseView,
   auto resultType = getEncodedViewType(baseView, encoding);
   return tv::MakeGatherScatterViewOp::create(b, loc, resultType, baseView)
       .getResult();
+}
+
+Value convertToTensorViewPtr(Value value) {
+  if (isa<tv::PtrType>(value.getType()))
+    return value;
+  auto tritonPtr = dyn_cast<triton::PointerType>(value.getType());
+  if (!tritonPtr)
+    return value;
+  auto tensorViewPtr = tv::PtrType::get(tritonPtr.getPointeeType());
+  bool feedsLiveMakeTensorPtr =
+      llvm::any_of(value.getUsers(), [&](Operation *user) {
+        auto makeTensorPtr = dyn_cast<triton::MakeTensorPtrOp>(user);
+        return makeTensorPtr && makeTensorPtr.getBase() == value;
+      });
+  if (auto argument = dyn_cast<BlockArgument>(value);
+      argument && !feedsLiveMakeTensorPtr) {
+    argument.setType(tensorViewPtr);
+    Block *block = argument.getOwner();
+    if (auto function = dyn_cast<triton::FuncOp>(block->getParentOp())) {
+      SmallVector<Type> inputs(block->getArgumentTypes().begin(),
+                               block->getArgumentTypes().end());
+      function.setFunctionType(
+          FunctionType::get(function.getContext(), inputs,
+                            function.getFunctionType().getResults()));
+    }
+    return value;
+  }
+  OpBuilder builder(value.getContext());
+  builder.setInsertionPointAfterValue(value);
+  return builder
+      .create<UnrealizedConversionCastOp>(value.getLoc(), tensorViewPtr, value)
+      .getResult(0);
 }
 
 } // namespace tv

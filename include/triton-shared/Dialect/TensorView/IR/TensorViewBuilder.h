@@ -22,6 +22,7 @@ namespace tv {
 
 // Pointee type of a `!tt.ptr<T>`, or null otherwise.
 Type getPtrPointeeType(Type type);
+Value convertToTensorViewPtr(Value value);
 
 // Build an unencoded view from a scalar pointer, shape, and element strides.
 FailureOr<Value> createTensorViewBase(OpBuilder &b, Location loc, Value basePtr,
