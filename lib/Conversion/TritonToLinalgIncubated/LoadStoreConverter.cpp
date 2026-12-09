@@ -80,6 +80,27 @@ using namespace triton;
 using namespace Incubated;
 const std::string MayImplicitTransposeWithLastAxisTAG =
     "MayImplicitTransposeWithLastAxis";
+static constexpr StringLiteral L2CacheModeAttrName = "l2_cache_mode";
+
+// The .l2_disable cache modifier of a tt.load / tt.store, as the
+// l2_cache_mode attribute that the memref ops of the access carry.
+static Attribute collectL2CacheMode(Operation *memoryOp) {
+  triton::CacheModifier cache;
+  if (auto load = dyn_cast<triton::LoadOp>(memoryOp))
+    cache = load.getCache();
+  else if (auto store = dyn_cast<triton::StoreOp>(memoryOp))
+    cache = store.getCache();
+  else
+    return {};
+  if (cache != triton::CacheModifier::L2_DISABLE)
+    return {};
+  return IntegerAttr::get(IntegerType::get(memoryOp->getContext(), 32), 4);
+}
+
+static void setL2CacheMode(Operation *op, Attribute mode) {
+  if (op && mode)
+    op->setAttr(L2CacheModeAttrName, mode);
+}
 
 LogicalResult
 AddPtrConverter::matchAndRewrite(triton::AddPtrOp op, OpAdaptor adaptor,
@@ -165,6 +186,7 @@ LogicalResult LoadConverter::continueModifyFromAddPtrConverter(
       rewriter.create<arith::ConstantOp>(loc, rewriter.getIndexAttr(0));
   Value loadVal =
       rewriter.create<memref::LoadOp>(loc, castVal, ValueRange{idxZero});
+  setL2CacheMode(loadVal.getDefiningOp(), collectL2CacheMode(op));
   propagateWasBoolToInt8Attr(op.getOperation(), loadVal.getDefiningOp(),
                              rewriter);
   Value insertedVal =
@@ -242,6 +264,7 @@ LoadConverter::matchAndRewrite(triton::LoadOp op, OpAdaptor adaptor,
   }
 
   auto ptr = adaptor.getPtr();
+  Attribute l2CacheMode = collectL2CacheMode(op);
   auto mask = op.getMask();
   auto other = op.getOther();
   auto loc = op.getLoc();
@@ -257,6 +280,7 @@ LoadConverter::matchAndRewrite(triton::LoadOp op, OpAdaptor adaptor,
                            .create<memref::LoadOp>(loc, resTy, scalarMemref,
                                                    idxZero.getResult())
                            .getResult();
+    setL2CacheMode(loadedValue.getDefiningOp(), l2CacheMode);
     propagateWasBoolToInt8Attr(op.getOperation(), loadedValue.getDefiningOp(),
                                rewriter);
     if (mask && other) {
@@ -425,7 +449,10 @@ LoadConverter::matchAndRewrite(triton::LoadOp op, OpAdaptor adaptor,
         ptr, srcOffsets, boundarySizes, loc, rewriter);
     auto dstSubview = mlir::ConverterUtils::makeSubViewOp(
         allocOp, dstOffsets, boundarySizes, loc, rewriter);
+    setL2CacheMode(srcSubView.getOperation(), l2CacheMode);
+    setL2CacheMode(dstSubview.getOperation(), l2CacheMode);
     auto copyOp = rewriter.create<memref::CopyOp>(loc, srcSubView, dstSubview);
+    setL2CacheMode(copyOp, l2CacheMode);
     propagateWasBoolToInt8Attr(op.getOperation(), copyOp.getOperation(),
                                rewriter);
     if (mayImplicitTransposeWithLastAxis) {
@@ -453,12 +480,14 @@ LoadConverter::matchAndRewrite(triton::LoadOp op, OpAdaptor adaptor,
 #else // triton_v3.3.x
       auto [ptrStrides, ptrOffsets] = memRefType.getStridesAndOffset();
 #endif
-      if (ptrStrides.back() == 2 && (memRefShape.back() % 2 == 0) &&
+      if (!l2CacheMode && ptrStrides.back() == 2 &&
+          (memRefShape.back() % 2 == 0) &&
           mlir::triton::DeinterleaveStatusOptimization(op, adaptor, rewriter)
               .succeeded()) {
         return success();
       }
       auto copyOp = rewriter.create<memref::CopyOp>(loc, ptr, allocOp);
+      setL2CacheMode(copyOp, l2CacheMode);
       propagateWasBoolToInt8Attr(op.getOperation(), copyOp.getOperation(),
                                  rewriter);
       if (mayImplicitTransposeWithLastAxis &&
@@ -511,7 +540,8 @@ LoadConverter::matchAndRewrite(triton::LoadOp op, OpAdaptor adaptor,
 #else // triton_v3.3.x
     auto [ptrStrides, ptrOffsets] = memRefType.getStridesAndOffset();
 #endif
-    if (ptrStrides.back() == 2 && (memRefType.getShape().back() % 2 == 0) &&
+    if (!l2CacheMode && ptrStrides.back() == 2 &&
+        (memRefType.getShape().back() % 2 == 0) &&
         DeinterleaveStatusWithMaskOptimization(op, adaptor, rewriter, mstate,
                                                allocOp)
             .succeeded()) {
@@ -541,6 +571,8 @@ LoadConverter::matchAndRewrite(triton::LoadOp op, OpAdaptor adaptor,
                                      rewriter.getContext()));
       auto castOp = rewriter.create<memref::CastOp>(loc, castType, dstSubView);
       auto copyOp = rewriter.create<memref::CopyOp>(loc, srcSubView, castOp);
+      setL2CacheMode(srcSubView.getOperation(), l2CacheMode);
+      setL2CacheMode(copyOp, l2CacheMode);
       propagateWasBoolToInt8Attr(op.getOperation(), copyOp.getOperation(),
                                  rewriter);
     }
@@ -1134,6 +1166,7 @@ StoreConverter::matchAndRewrite(triton::StoreOp op, OpAdaptor adaptor,
   auto mask = op.getMask();
   auto loc = op.getLoc();
   auto ptr = adaptor.getPtr();
+  Attribute l2CacheMode = collectL2CacheMode(op);
   auto val = adaptor.getValue();
 
   // 1. boundary size check
@@ -1177,9 +1210,11 @@ StoreConverter::matchAndRewrite(triton::StoreOp op, OpAdaptor adaptor,
         val, srcOffsets, boundarySizes, loc, rewriter);
     auto dstSubview = mlir::ConverterUtils::makeSubViewOp(
         ptr, dstOffsets, boundarySizes, loc, rewriter);
+    setL2CacheMode(dstSubview.getOperation(), l2CacheMode);
     auto storeOp = rewriter.create<bufferization::MaterializeInDestinationOp>(
         loc, srcSlice, dstSubview);
     storeOp.setWritable(true);
+    setL2CacheMode(storeOp, l2CacheMode);
     rewriter.eraseOp(op);
     return success();
   }
@@ -1189,6 +1224,7 @@ StoreConverter::matchAndRewrite(triton::StoreOp op, OpAdaptor adaptor,
     auto storeOp = rewriter.create<bufferization::MaterializeInDestinationOp>(
         loc, val, ptr);
     storeOp.setWritable(true);
+    setL2CacheMode(storeOp, l2CacheMode);
     rewriter.eraseOp(op);
     return success();
   }
@@ -1205,9 +1241,11 @@ StoreConverter::matchAndRewrite(triton::StoreOp op, OpAdaptor adaptor,
   LLVM_DEBUG({ llvm::dbgs() << *getModuleOpFromOperation(op) << "\n"; });
   auto srcSlice = mstate.getExtractSlice(val, loc, rewriter);
   auto dstSubview = mstate.getSubview(ptr, loc, rewriter);
+  setL2CacheMode(dstSubview.getOperation(), l2CacheMode);
   auto storeOp = rewriter.create<bufferization::MaterializeInDestinationOp>(
       loc, srcSlice, dstSubview);
   storeOp.setWritable(true);
+  setL2CacheMode(storeOp, l2CacheMode);
   rewriter.eraseOp(op);
   return success();
 }
