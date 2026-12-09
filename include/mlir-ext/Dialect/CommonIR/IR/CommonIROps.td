@@ -350,6 +350,112 @@ def CommonIR_CubeLaunchOp : CommonIR_Op<"cube_launch", [MemoryEffects<[MemRead, 
 }
 
 // ---------------------------------------------------------------------------
+// tile.load_l1 — DMA a GM tile into an L1 staging buffer (ND -> NZ)
+// ---------------------------------------------------------------------------
+def CommonIR_LoadL1Op : CommonIR_Op<"load_l1", [MemoryEffects<[MemRead, MemWrite]>]> {
+  let hasVerifier = 0;
+  let summary = "Copy one TensorView tile from GM into an L1 staging buffer";
+  let description = [{
+    Explicit GM -> L1 stage of a decomposed Cube pipeline.  The source is a
+    TensorView (partition encoding) and the destination is an L1
+    `!tile.buf`; the copy is lowered to an ND->NZ transfer.
+
+    Example:
+    ```mlir
+    tile.load_l1 %view[%pid_m, %k] -> %sa
+      : !tv.tensor_view<...>, !tile.buf<[64, 64], f16, l1>
+    ```
+  }];
+
+  let arguments = (ins
+    AnyType:$src,
+    Variadic<Index>:$indices,
+    CommonIR_BufType:$dst
+  );
+
+  let assemblyFormat = [{
+    $src `[` $indices `]` `->` $dst attr-dict
+    `:` type($src) `,` type($dst)
+  }];
+}
+
+// ---------------------------------------------------------------------------
+// tile.mmad — Accumulate one L1 x L1 tile product into L0C
+// ---------------------------------------------------------------------------
+def CommonIR_MmadOp : CommonIR_Op<"mmad", [MemoryEffects<[MemRead, MemWrite]>]> {
+  let hasVerifier = 0;
+  let summary = "Cube MMAD on explicit L1 staging buffers";
+  let description = [{
+    Decomposed Cube compute step.  `stage_a`/`stage_b` are L1 buffers holding
+    fractal tiles, `acc` is the L0C accumulator.  `init` is a runtime i1:
+    when set, the accumulator is cleared before the product is accumulated
+    (`clear_accum=(k == 0)` in a K loop).  `real_m/k/n` carry the logical
+    matrix sizes for boundary tiles.
+
+    Example:
+    ```mlir
+    tile.mmad stage_a(%sa) stage_b(%sb) acc(%acc) init(%clear)
+      real(%m, %k, %n) : (..., i1, index, index, index)
+    ```
+  }];
+
+  let arguments = (ins
+    CommonIR_BufType:$stage_a,
+    CommonIR_BufType:$stage_b,
+    AnyType:$acc,
+    I1:$init,
+    Index:$real_m,
+    Index:$real_k,
+    Index:$real_n,
+    OptionalAttr<UnitAttr>:$transpose_a,
+    OptionalAttr<UnitAttr>:$transpose_b
+  );
+
+  let results = (outs AnyType:$result);
+
+  let assemblyFormat = [{
+    `stage_a` `(` $stage_a `)` `stage_b` `(` $stage_b `)` `acc` `(` $acc `)`
+    `init` `(` $init `)` `real` `(` $real_m `,` $real_k `,` $real_n `)`
+    attr-dict `:` `(` type($stage_a) `,` type($stage_b) `,` type($acc) `,`
+    type($init) `,` type($real_m) `,` type($real_k) `,` type($real_n) `)`
+    `->` type($result)
+  }];
+}
+
+// ---------------------------------------------------------------------------
+// tile.fixpipe — Drain L0C to GM or UB
+// ---------------------------------------------------------------------------
+def CommonIR_FixpipeOp : CommonIR_Op<"fixpipe", [MemoryEffects<[MemRead, MemWrite]>]> {
+  let hasVerifier = 0;
+  let summary = "Drain the L0C accumulator through Fixpipe";
+  let description = [{
+    Explicit drain step.  `src` is either the L0C `!tile.buf` accumulator (the
+    buffer form lets a post-loop drain read the final accumulator) or a tensor
+    handle.  `dst` is a UB tile or a GM output addressed by `c_offset`/`ldc`.
+
+    Example:
+    ```mlir
+    tile.fixpipe src(%acc) dst(%c_ub) offsets(%c0) lds(%n) {dma_mode = "nz2nd"}
+      : (!tile.buf<[64,64], f32, l0c>, !tile.buf<[64,64], f16, ub>, index, index)
+    ```
+  }];
+
+  let arguments = (ins
+    AnyType:$src,
+    AnyType:$dst,
+    Index:$c_offset,
+    Index:$ldc,
+    OptionalAttr<StrAttr>:$dma_mode
+  );
+
+  let assemblyFormat = [{
+    `src` `(` $src `)` `dst` `(` $dst `)`
+    `offsets` `(` $c_offset `)` `lds` `(` $ldc `)` attr-dict
+    `:` `(` type($src) `,` type($dst) `,` type($c_offset) `,` type($ldc) `)`
+  }];
+}
+
+// ---------------------------------------------------------------------------
 // tile.cube_wait — Wait for Cube async operation completion
 // ---------------------------------------------------------------------------
 def CommonIR_CubeWaitOp : CommonIR_Op<"cube_wait", []> {
