@@ -292,20 +292,26 @@ def CommonIR_VecFillOp : CommonIR_Op<"vec_fill", [MemoryEffects<[MemWrite]>]> {
 // tile.cube_launch — Async matrix multiply on Cube engine
 // ---------------------------------------------------------------------------
 def CommonIR_CubeLaunchOp : CommonIR_Op<"cube_launch", [MemoryEffects<[MemRead, MemWrite]>]> {
-  let summary = "Launch async matrix multiply on the Cube engine";
+  let summary = "Launch a fused Cube matrix multiply";
   let description = [{
-    Asynchronously launches a matrix multiplication on the Cube engine.
-    The operands a/b are from L1, acc from L0C, stage_a/stage_b from L0A/L0B
-    (data staging), and dst is the GM output pointer.
+    Asynchronously launches a fused Cube matmul:
+      - `a`/`b` are GM inputs, copied into `stage_a`/`stage_b` (L1) with an
+        ND->NZ transfer (`hivm.hir.nd2nz`);
+      - `acc` is the L0C accumulator;
+      - `dst` is the GM output, drained through Fixpipe unless `skip_fixpipe`
+        is set (used for K-loop accumulation).
 
-    Returns a token that can be used with tile.cube_wait to synchronize.
+    `offsets` are element offsets into the a/b/dst base buffers, and `lds` are
+    the GM leading dimensions (row strides) of a/b/dst.  This lets a grid of
+    programs and a K loop address arbitrary tiles without pointer arithmetic
+    inside the TLE lowering.
 
     Example:
     ```mlir
-    tile.cube_launch a(%q_l1) b(%k_l1) acc(%l0c0)
-      stage_a(%l0a0) stage_b(%l0b0) dst(%m1_slot)
-      {transpose_b=true, init=true, mma="128x128x128_f32_f16_f16"}
-      : (!tile.buf<...>, !tile.buf<...>, ..., !tt.ptr<f32>)
+    tile.cube_launch a(%A) b(%B) acc(%acc) stage_a(%a_l1) stage_b(%b_l1) dst(%C)
+      offsets(%ao, %bo, %co) lds(%K, %N, %N)
+      {transpose_b, init, skip_fixpipe}
+      : (memref<?xf16, #hivm.address_space<gm>>, ..., index, ...)
     ```
   }];
 
@@ -316,9 +322,16 @@ def CommonIR_CubeLaunchOp : CommonIR_Op<"cube_launch", [MemoryEffects<[MemRead, 
     AnyType:$stage_a,
     AnyType:$stage_b,
     AnyType:$dst,
+    Index:$a_offset,
+    Index:$b_offset,
+    Index:$c_offset,
+    Index:$lda,
+    Index:$ldb,
+    Index:$ldc,
     OptionalAttr<UnitAttr>:$transpose_a,
     OptionalAttr<UnitAttr>:$transpose_b,
     OptionalAttr<UnitAttr>:$init,
+    OptionalAttr<UnitAttr>:$skip_fixpipe,
     OptionalAttr<StrAttr>:$mma,
     OptionalAttr<StrAttr>:$comment
   );
@@ -326,8 +339,12 @@ def CommonIR_CubeLaunchOp : CommonIR_Op<"cube_launch", [MemoryEffects<[MemRead, 
   let assemblyFormat = [{
     `a` `(` $a `)` `b` `(` $b `)` `acc` `(` $acc `)`
     `stage_a` `(` $stage_a `)` `stage_b` `(` $stage_b `)` `dst` `(` $dst `)`
+    `offsets` `(` $a_offset `,` $b_offset `,` $c_offset `)`
+    `lds` `(` $lda `,` $ldb `,` $ldc `)`
     attr-dict `:` `(` type($a) `,` type($b) `,` type($acc) `,`
-    type($stage_a) `,` type($stage_b) `,` type($dst) `)`
+    type($stage_a) `,` type($stage_b) `,` type($dst) `,`
+    type($a_offset) `,` type($b_offset) `,` type($c_offset) `,`
+    type($lda) `,` type($ldb) `,` type($ldc) `)`
   }];
 }
 
