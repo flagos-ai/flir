@@ -114,6 +114,26 @@ def CommonIR_SubViewOp : CommonIR_Op<"subview", [Pure]> {
 }
 
 // ---------------------------------------------------------------------------
+// tile.reshape — Reinterpret a buffer with a different static shape
+// ---------------------------------------------------------------------------
+def CommonIR_ReshapeOp : CommonIR_Op<"reshape", [Pure]> {
+  let summary = "Reinterpret a buffer with a different static shape";
+  let description = [{
+    Creates a zero-copy view of the source buffer. The view preserves the
+    element type, memory space and element count. Both shapes must be
+    non-empty and have strictly positive static dimensions.
+
+    ```mlir
+    %view = tile.reshape %buf : <[16, 16], f16, shared> -> <[16, 4, 4], f16, shared>
+    ```
+  }];
+
+  let arguments = (ins CommonIR_BufType:$source);
+  let results = (outs CommonIR_BufType:$result);
+  let assemblyFormat = "$source attr-dict `:` type($source) `->` type($result)";
+}
+
+// ---------------------------------------------------------------------------
 // tile.gm_offset — Compute global memory address with strides
 // ---------------------------------------------------------------------------
 def CommonIR_GmOffsetOp : CommonIR_Op<"gm_offset", [Pure, SameVariadicOperandSize]> {
