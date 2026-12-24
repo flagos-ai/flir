@@ -1,7 +1,9 @@
 #include "triton-shared/Utils/Utils.h"
+#include "mlir/Dialect/Affine/IR/AffineOps.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/LLVMIR/LLVMDialect.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
+#include "mlir/Dialect/Tensor/IR/Tensor.h"
 #include "triton/Dialect/Triton/IR/Dialect.h"
 #include "triton/Dialect/Triton/IR/Types.h"
 #include "triton-shared/Utils/ReduceScanCommon.h"
@@ -111,7 +113,13 @@ bool isOperandMemorySpaceSPM(Value operand) {
       return true;
     else if (isa<memref::GetGlobalOp>(op))
       return false;
-    else if (auto forOp = dyn_cast<scf::ForOp>(op)) {
+    else if (operand.getType().isIntOrIndex() &&
+             isa<affine::AffineLoadOp, memref::LoadOp, tensor::ExtractOp>(op)) {
+      // An address loaded from a buffer does not inherit that buffer's memory
+      // space. In particular, a pointer table staged in SPM may hold DDR
+      // addresses. Stop tracing before reaching the table's allocation.
+      return false;
+    } else if (auto forOp = dyn_cast<scf::ForOp>(op)) {
       // Here we assume that yieldResults (inner loop region) and
       // loopResults (outer loop region) correspond one-to-one to obtain the
       // inner loop region definingOp of the outer loop region value.
