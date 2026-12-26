@@ -20,6 +20,7 @@
 #include "triton/Tools/Sys/GetEnv.hpp"
 #include "llvm/ADT/STLExtras.h"
 #include <cstdint>
+#include <limits>
 
 using namespace mlir;
 using namespace mlir::triton::tile;
@@ -37,6 +38,41 @@ LogicalResult AllocOp::verify() {
 //===----------------------------------------------------------------------===//
 
 LogicalResult SubViewOp::verify() {
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
+// ReshapeOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult ReshapeOp::verify() {
+  auto src = getSource().getType();
+  auto dst = getResult().getType();
+  if (src.getElementType() != dst.getElementType())
+    return emitOpError("must preserve the element type");
+  if (src.getMemorySpace() != dst.getMemorySpace())
+    return emitOpError("must preserve the memory space");
+
+  auto countElements = [&](ArrayRef<int64_t> shape, StringRef name,
+                           int64_t &count) -> LogicalResult {
+    if (shape.empty())
+      return emitOpError() << name << " shape must be non-empty";
+    count = 1;
+    for (int64_t dim : shape) {
+      if (dim <= 0)
+        return emitOpError() << name << " dimensions must be positive";
+      if (count > std::numeric_limits<int64_t>::max() / dim)
+        return emitOpError() << name << " element count overflows int64_t";
+      count *= dim;
+    }
+    return success();
+  };
+  int64_t srcCount, dstCount;
+  if (failed(countElements(src.getShape(), "source", srcCount)) ||
+      failed(countElements(dst.getShape(), "result", dstCount)))
+    return failure();
+  if (srcCount != dstCount)
+    return emitOpError("must preserve the number of elements");
   return success();
 }
 
