@@ -28,6 +28,31 @@ using namespace mlir::triton::tile;
 // AllocOp
 //===----------------------------------------------------------------------===//
 
+LogicalResult SimdScopeOp::verify() {
+  if ((*this)->getParentOfType<SimdScopeOp>())
+    return emitOpError("cannot nest SIMD regions");
+  if (getBody().front().empty() || !isa<SimdYieldOp>(getBody().front().back()))
+    return emitOpError("expected tile.simd_yield terminator");
+  return success();
+}
+
+static LogicalResult verifySimdAccess(Operation *op, BufType buffer, RankedTensorType tensor) {
+  if (!op->getParentOfType<SimdScopeOp>())
+    return op->emitOpError("requires an enclosing tile.simd_scope");
+  if (buffer.getMemorySpace() != MemorySpace::UB || tensor.getRank() != 1 ||
+      !tensor.hasStaticShape() || buffer.getShape() != tensor.getShape() ||
+      buffer.getElementType() != tensor.getElementType())
+    return op->emitOpError("expected matching rank-one static UB buffer and tensor types");
+  return success();
+}
+
+LogicalResult VLoadOp::verify() {
+  return verifySimdAccess(*this, getSrc().getType(), getResult().getType());
+}
+LogicalResult VStoreOp::verify() {
+  return verifySimdAccess(*this, getDst().getType(), getValue().getType());
+}
+
 LogicalResult AllocOp::verify() {
   return success();
 }
