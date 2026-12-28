@@ -24,6 +24,9 @@
 #include "triton-shared/Dialect/TensorView/IR/TensorViewDialect.h"
 #include "triton-shared/Dialect/TritonStructured/IR/TritonStructuredDialect.h"
 #include "triton-shared/Dialect/TritonTilingExt/IR/TritonTilingExtDialect.h"
+#ifdef __FLIR_BUILD_INCUBATED__
+#include "mlir-ext/Dialect/CommonIR/IR/CommonIRDialect.h"
+#endif
 
 #if LLVM_VERSION_MAJOR >= 22
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
@@ -68,6 +71,9 @@ inline void registerTritonSharedDialects(mlir::DialectRegistry &registry) {
 
   // TODO: register Triton & TritonGPU passes
   registry.insert<mlir::triton::tv::TensorViewDialect>();
+#ifdef __FLIR_BUILD_INCUBATED__
+  registry.insert<mlir::triton::tile::CommonIRDialect>();
+#endif
   registry.insert<
       mlir::tptr::TPtrDialect, mlir::ptr::PtrDialect,
       mlir::ttx::TritonTilingExtDialect, mlir::tts::TritonStructuredDialect,

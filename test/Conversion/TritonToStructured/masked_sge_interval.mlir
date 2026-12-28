@@ -109,6 +109,43 @@ module {
     tt.store %stptr_2, %v, %mask : tensor<16x8x!tt.ptr<f16>>
     tt.return
   }
+
+  // A size-1 dimension must keep offset 0: subtract on an expanded range only
+  // changes value-space bounds for the compared dimension.
+  tt.func @sge_expanded_size1_offset(
+    %arg0: !tt.ptr<f16>
+  ) -> tensor<16x1xf16> {
+    %cst = arith.constant dense<0.000000e+00> : tensor<16x1xf16>
+    %c0 = arith.constant dense<0> : tensor<16x1xi32>
+    %c2 = arith.constant dense<2> : tensor<16x1xi32>
+    %r = tt.make_range {end = 16 : i32, start = 0 : i32} : tensor<16xi32>
+    %e = tt.expand_dims %r {axis = 1 : i32} : tensor<16xi32> -> tensor<16x1xi32>
+    %s = arith.subi %e, %c2 : tensor<16x1xi32>
+    %mask = arith.cmpi sge, %s, %c0 : tensor<16x1xi32>
+    %ptr = tt.splat %arg0 : !tt.ptr<f16> -> tensor<16x1x!tt.ptr<f16>>
+    %ldptr = tt.addptr %ptr, %e : tensor<16x1x!tt.ptr<f16>>, tensor<16x1xi32>
+    %v = tt.load %ldptr, %mask, %cst : tensor<16x1x!tt.ptr<f16>>
+    tt.return %v : tensor<16x1xf16>
+  }
+
+  // Subtracting after a broadcast must not shift the broadcast (other)
+  // dimension's offset to 2.
+  tt.func @sge_broadcast_shift_offset(
+    %arg0: !tt.ptr<f16>
+  ) -> tensor<16x8xf16> {
+    %cst = arith.constant dense<0.000000e+00> : tensor<16x8xf16>
+    %c0 = arith.constant dense<0> : tensor<16x8xi32>
+    %c2 = arith.constant dense<2> : tensor<16x8xi32>
+    %r = tt.make_range {end = 16 : i32, start = 0 : i32} : tensor<16xi32>
+    %e = tt.expand_dims %r {axis = 1 : i32} : tensor<16xi32> -> tensor<16x1xi32>
+    %b = tt.broadcast %e : tensor<16x1xi32> -> tensor<16x8xi32>
+    %s = arith.subi %b, %c2 : tensor<16x8xi32>
+    %mask = arith.cmpi sge, %s, %c0 : tensor<16x8xi32>
+    %ptr = tt.splat %arg0 : !tt.ptr<f16> -> tensor<16x8x!tt.ptr<f16>>
+    %ldptr = tt.addptr %ptr, %b : tensor<16x8x!tt.ptr<f16>>, tensor<16x8xi32>
+    %v = tt.load %ldptr, %mask, %cst : tensor<16x8x!tt.ptr<f16>>
+    tt.return %v : tensor<16x8xf16>
+  }
 }
 
 // CHECK-LABEL: tt.func @sge_dynamic_rhs_lhs
@@ -127,3 +164,11 @@ module {
 // CHECK: "tts.load"
 // CHECK-SAME: static_mask_dims = array<i64: 14, 4>
 // CHECK-SAME: static_mask_offsets = array<i64: 2, 4>
+// CHECK-LABEL: tt.func @sge_expanded_size1_offset
+// CHECK: "tts.load"
+// CHECK-SAME: static_mask_dims = array<i64: 14, 1>
+// CHECK-SAME: static_mask_offsets = array<i64: 2, 0>
+// CHECK-LABEL: tt.func @sge_broadcast_shift_offset
+// CHECK: "tts.load"
+// CHECK-SAME: static_mask_dims = array<i64: 14, 8>
+// CHECK-SAME: static_mask_offsets = array<i64: 2, 0>

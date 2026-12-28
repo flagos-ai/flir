@@ -46,23 +46,102 @@ class CommonIR_Op<string mnemonic, list<Trait> traits = []> :
 }
 
 //===----------------------------------------------------------------------===//
-// Logical vector tiles are represented by builtin ranked tensors.
-def CommonIR_SimdScopeOp : CommonIR_Op<"simd_scope", [SingleBlock, RecursiveMemoryEffects]> {
-  let regions = (region SizedRegion<1>:$body);
-  let assemblyFormat = "attr-dict-with-keyword $body";
-}
-def CommonIR_SimdYieldOp : CommonIR_Op<"simd_yield", [Terminator, HasParent<"SimdScopeOp">]> {
-  let hasVerifier = 0;
-  let assemblyFormat = "attr-dict";
-}
-def CommonIR_VLoadOp : CommonIR_Op<"vload", []> {
-  let arguments = (ins Arg<CommonIR_BufType, "source", [MemRead]>:$src);
+// Vector-register access: tile.vload / tile.vstore
+//===----------------------------------------------------------------------===//
+//
+// These two ops are the only way data crosses between UB and a vector register
+// inside a SIMD region; everything in between is ordinary tensor/vector IR.
+//
+// The tensor is a *logical* view of one register's worth of elements: its shape
+// must equal the buffer tile's shape and its total bits must fit one register
+// (2048). Sub-register tiles are legal -- the tensor type bounds the lanes that
+// are meaningful, and the backend masks the rest -- but a bigger tile must be
+// expressed as a loop over subviews.
+//
+// `dist` is an optional *hint* naming the hardware distribution to force, for
+// benchmarking against the vendor frontend and for the cases the intent is not
+// recoverable from the shapes. The names are the Ascend SIMD contract; flir
+// carries them as strings to avoid a target header dependency, and validates
+// them here against separate load/store whitelists. Keep those lists in sync
+// with HIVMAVE's LoadDist/StoreDist when the target enum changes.
+//
+// Both ops accept an optional `index` (one index per result/value lane, with
+// the same shape as the tile) for gather/scatter; `vstore` also accepts an
+// optional `mask` with one i1 lane per value lane. A plain load has no mask
+// because the backend does not zero inactive lanes for a rank-1 masked read --
+// it pushes the mask into the consumers -- so masking belongs on the store or
+// on tl.where.
+
+def CommonIR_VLoadOp : CommonIR_Op<"vload"> {
+  let summary = "Read a UB tile into a vector register inside a SIMD region";
+  let description = [{
+    With `index`, the read is a gather: index lane i selects the element of the
+    tile that lands in lane i, so one index per result lane and the tile is not
+    read contiguously. The index tensor has the same shape as the result and is
+    i32 (i16 is also accepted for 16-bit data).
+
+    Example:
+    ```mlir
+    %v = tile.vload %tile : !tile.buf<[64], f32, ub> -> tensor<64xf32>
+    %g = tile.vload %tile[%idx] : ..., tensor<64xi32> -> tensor<64xf32>
+    ```
+  }];
+  let arguments = (ins
+    Arg<CommonIR_BufType, "source", [MemRead]>:$src,
+    Optional<RankedTensorOf<[I32, I16]>>:$index,
+    OptionalAttr<StrAttr>:$dist
+  );
   let results = (outs AnyRankedTensor:$result);
-  let assemblyFormat = "$src attr-dict `:` type($src) `->` type($result)";
+  let assemblyFormat = "$src (`[` $index^ `]`)? attr-dict `:` type($src) (`,` type($index)^)? `->` type($result)";
+  // `dist` is optional in the IR but ODS still requires it in the generated
+  // builders; keep the common "no hint" call site a two-argument call.
+  let builders = [
+    OpBuilder<(ins "::mlir::Type":$result, "::mlir::Value":$src), [{
+      build($_builder, $_state, result, src, /*index=*/::mlir::Value{},
+            ::mlir::StringAttr{});
+    }]>
+  ];
 }
-def CommonIR_VStoreOp : CommonIR_Op<"vstore", []> {
-  let arguments = (ins Arg<CommonIR_BufType, "destination", [MemWrite]>:$dst, AnyRankedTensor:$value);
-  let assemblyFormat = "$dst `,` $value attr-dict `:` type($dst) `,` type($value)";
+
+def CommonIR_VStoreOp : CommonIR_Op<"vstore", [AttrSizedOperandSegments]> {
+  let summary = "Write a vector register into a UB tile inside a SIMD region";
+  let description = [{
+    An optional `mask` writes only the active lanes, which is how a tail is
+    stored: the mask has one predicate lane per tile lane, so it is the same
+    shape as the value.
+
+    An optional `index` makes the store a scatter: value lane i is written to
+    element index[i] of the tile, so there is one index per value lane; the index
+    tensor has the same shape as the value. Scatter currently requires 32-bit
+    value elements and i32 indices; the scalar store form takes no index.
+
+    Example:
+    ```mlir
+    tile.vstore %tile, %v : !tile.buf<[64], f32, ub>, tensor<64xf32>
+    tile.vstore %tile, %v mask %m : ..., tensor<64xf32>, tensor<64xi1>
+    tile.vstore %tile, %v [%idx] : ..., tensor<64xf32>, tensor<64xi32>
+    tile.vstore %lane, %s : !tile.buf<[1], f32, ub>, f32
+    tile.vstore %lane2, %s : !tile.buf<[1,1], f32, ub>, f32
+    ```
+  }];
+  let arguments = (ins
+    Arg<CommonIR_BufType, "destination", [MemWrite]>:$dst,
+    // A tensor matching the tile, or a scalar for a static one-element tile
+    // (any shape with one element, e.g. [1] or [1,1]): the latter is a whole-tile
+    // reduction stored back, and is what makes ONEPT expressible.
+    AnyType:$value,
+    Optional<RankedTensorOf<[I32, I16]>>:$index,
+    Optional<RankedTensorOf<[I1]>>:$mask,
+    OptionalAttr<StrAttr>:$dist
+  );
+  let assemblyFormat = "$dst `,` $value (`[` $index^ `]`)? (`mask` $mask^)? attr-dict `:` type($dst) `,` type($value) (`[` type($index)^ `]`)? (`mask` type($mask)^)?";
+  // See VLoadOp: keep the no-index, no-mask, no-hint call site a two-argument call.
+  let builders = [
+    OpBuilder<(ins "::mlir::Value":$dst, "::mlir::Value":$value), [{
+      build($_builder, $_state, dst, value, /*index=*/::mlir::Value{},
+            /*mask=*/::mlir::Value{}, ::mlir::StringAttr{});
+    }]>
+  ];
 }
 
 // Memory Operations

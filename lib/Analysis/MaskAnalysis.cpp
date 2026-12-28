@@ -278,11 +278,10 @@ LogicalResult MaskState::addStateScalar(const MaskState &state,
   end = addOFRs(state.end, scalar, loc, builder);
   dims = state.dims;
   offsets = state.offsets;
-  // Adding `scalar` to every lane value shifts a valid interval [lo, hi) in
-  // value space to [lo - scalar, hi - scalar). Clamp the lower bound at 0.
-  for (auto &off : offsets)
-    off = maxOFRs(subOFRs(off, scalar, loc, builder),
-                  builder.getIndexAttr(0), loc, builder);
+  // Only the value-space range [start, end) shifts. Per-dimension offsets are
+  // lane-space interval bounds derived later by parseCmp; shifting them here
+  // would leak the scalar adjustment into unrelated dimensions (for example
+  // the size-1 axis of an expand_dims'd range).
   return success();
 }
 
@@ -293,9 +292,7 @@ LogicalResult MaskState::subStateScalar(const MaskState &state,
   end = subOFRs(state.end, scalar, loc, builder);
   dims = state.dims;
   offsets = state.offsets;
-  // Subtracting `scalar` shifts the interval to [lo + scalar, hi + scalar).
-  for (auto &off : offsets)
-    off = addOFRs(off, scalar, loc, builder);
+  // See addStateScalar: scalar arithmetic changes value-space bounds only.
   return success();
 }
 
@@ -830,13 +827,17 @@ LogicalResult MaskState::parseLoopIterArg(Value v, const Location loc,
     //
     // Because the PtrAnalysis's pre-pass already sets up the offsets,
     // we can create a new MaskState for each loop iteration by adding the
-    // original MaskState with the current iter-arg, which is at `argIndex +
-    // 1`.
+    // original MaskState with the offset iter-arg that follows the structured
+    // tensor result at `argIndex + 1`.
     //
     // This will not work for nested loop scenarios, which would need a
     // more robust implementation.
-    if (failed(this->addStateScalar(
-            lhsState, forOp.getRegionIterArgs()[argIndex + 1], loc, builder))) {
+    auto regionIterArgs = forOp.getRegionIterArgs();
+    size_t nextIndex = static_cast<size_t>(argIndex) + 1;
+    if (nextIndex >= regionIterArgs.size())
+      return failure();
+    if (failed(this->addStateScalar(lhsState, regionIterArgs[nextIndex], loc,
+                                    builder))) {
       return failure();
     }
 
