@@ -19,4 +19,9 @@ target_link_libraries(triton-shared-opt PRIVATE
   MLIRTransforms
 )
 
+if (FLIR_BUILD_INCUBATED)
+  target_compile_definitions(triton-shared-opt PRIVATE __FLIR_BUILD_INCUBATED__)
+  target_link_libraries(triton-shared-opt PRIVATE CommonIRIR)
+endif()
+
 mlir_check_all_link_libraries(triton-shared-opt)
