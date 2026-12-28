@@ -254,7 +254,11 @@ def CommonIR_StoreOp : CommonIR_Op<"store", [MemoryEffects<[MemWrite]>]> {
     OptionalAttr<CommonIR_Layout>:$src_layout,
     OptionalAttr<CommonIR_Layout>:$dst_layout,
     OptionalAttr<StrAttr>:$comment,
-    OptionalAttr<CommonIR_MemorySpace>:$src_space
+    OptionalAttr<CommonIR_MemorySpace>:$src_space,
+    // Set when every index names a distinct destination row, so the per-index
+    // store transfers do not overlap and may be issued in parallel. Left unset
+    // when the rows may repeat, which keeps the transfers serial.
+    OptionalAttr<UnitAttr>:$disjoint
   );
 
   let hasCustomAssemblyFormat = 1;
